@@ -55,8 +55,17 @@ internal sealed class TrayHost(WeatherState state, ILogger<TrayHost> logger) : I
 
             if (StartupArguments.StartInTray)
             {
+                // WinUI shows the window on its own after creation, and how many times it
+                // does so varies with build configuration and timing. Rather than guessing,
+                // every visibility change is watched and undone until the user actually
+                // asks for the window.
                 _pendingTrayStart = true;
-                window.Activated += OnFirstActivated;
+
+                if (_appWindow is not null)
+                {
+                    _appWindow.Changed += OnAppWindowChanged;
+                }
+
                 HideWindow(announce: false);
                 logger.LogInformation("Started in the notification area (--tray).");
             }
@@ -134,9 +143,29 @@ internal sealed class TrayHost(WeatherState state, ILogger<TrayHost> logger) : I
         new("Exit", ExitApp)
     ];
 
-    private void OnFirstActivated(object sender, Microsoft.UI.Xaml.WindowActivatedEventArgs args)
+    private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        // WinUI activates the window right after creation, which would undo the early hide.
+        if (!_pendingTrayStart || !args.DidVisibilityChange)
+        {
+            return;
+        }
+
+        try
+        {
+            if (sender.IsVisible)
+            {
+                HideWindow(announce: false);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not keep the window hidden during a tray start.");
+        }
+    }
+
+    /// <summary>Stops fighting WinUI over visibility once the user has asked for the window.</summary>
+    private void EndTrayStart()
+    {
         if (!_pendingTrayStart)
         {
             return;
@@ -144,12 +173,17 @@ internal sealed class TrayHost(WeatherState state, ILogger<TrayHost> logger) : I
 
         _pendingTrayStart = false;
 
-        if (_window is not null)
+        try
         {
-            _window.Activated -= OnFirstActivated;
+            if (_appWindow is not null)
+            {
+                _appWindow.Changed -= OnAppWindowChanged;
+            }
         }
-
-        HideWindow(announce: true);
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Detaching the visibility watcher threw.");
+        }
     }
 
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
@@ -186,7 +220,7 @@ internal sealed class TrayHost(WeatherState state, ILogger<TrayHost> logger) : I
     {
         try
         {
-            _pendingTrayStart = false;
+            EndTrayStart();
 
             if (_appWindow is not null)
             {
@@ -369,6 +403,7 @@ internal sealed class TrayHost(WeatherState state, ILogger<TrayHost> logger) : I
             if (_appWindow is not null)
             {
                 _appWindow.Closing -= OnClosing;
+                _appWindow.Changed -= OnAppWindowChanged;
             }
         }
         catch (Exception ex)
