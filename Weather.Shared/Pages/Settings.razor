@@ -1,0 +1,225 @@
+@page "/settings"
+@implements IDisposable
+@inject WeatherState State
+@inject IFormFactor FormFactor
+
+<PageTitle>Settings · Weather</PageTitle>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F321️")</span> Units</div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Temperature</div>
+            <div class="setting-hint">Switching units refetches the forecast.</div>
+        </div>
+        <div class="setting-control">
+            <div class="segmented">
+                <button class="@(_draft.Temperature == TemperatureUnit.Celsius ? "on" : "")"
+                        @onclick="() => SetTemperature(TemperatureUnit.Celsius)">°C</button>
+                <button class="@(_draft.Temperature == TemperatureUnit.Fahrenheit ? "on" : "")"
+                        @onclick="() => SetTemperature(TemperatureUnit.Fahrenheit)">°F</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Wind speed</div>
+        </div>
+        <div class="setting-control">
+            <div class="segmented">
+                <button class="@(_draft.Wind == WindUnit.Kmh ? "on" : "")" @onclick="() => SetWind(WindUnit.Kmh)">km/h</button>
+                <button class="@(_draft.Wind == WindUnit.Ms ? "on" : "")" @onclick="() => SetWind(WindUnit.Ms)">m/s</button>
+                <button class="@(_draft.Wind == WindUnit.Mph ? "on" : "")" @onclick="() => SetWind(WindUnit.Mph)">mph</button>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F4E6")</span> Offline</div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Keep saved weather for</div>
+            <div class="setting-hint">
+                With no connection the app shows the last saved forecast for this long,
+                and always says how old it is. Up to @AppSettings.MaxOfflineDays days.
+            </div>
+        </div>
+        <div class="setting-control">
+            <select class="field" @bind="OfflineDays" @bind:after="SaveAsync">
+                <option value="7">7 days</option>
+                <option value="14">14 days</option>
+                <option value="30">30 days</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Refresh every</div>
+            <div class="setting-hint">How often the app looks for fresh data on its own.</div>
+        </div>
+        <div class="setting-control">
+            <select class="field" @bind="RefreshMinutes" @bind:after="SaveAsync">
+                <option value="15">15 minutes</option>
+                <option value="30">30 minutes</option>
+                <option value="60">1 hour</option>
+                <option value="180">3 hours</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Saved places on disk</div>
+            <div class="setting-hint">
+                @_cachedCount place@(_cachedCount == 1 ? "" : "s") cached.
+                Entries past the window above are swept at startup.
+            </div>
+        </div>
+        <div class="setting-control">
+            <button class="btn tiny" @onclick="ClearCacheAsync" disabled="@(_cachedCount == 0)">Clear</button>
+        </div>
+    </div>
+</section>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F9ED")</span> Location</div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Use device location</div>
+            <div class="setting-hint">
+                When off, the place is guessed from your IP address instead. Both routes are keyless.
+            </div>
+        </div>
+        <div class="setting-control">
+            <button class="switch @(_draft.UseDeviceLocation ? "on" : "")"
+                    aria-pressed="@_draft.UseDeviceLocation"
+                    @onclick="ToggleDeviceLocation"></button>
+        </div>
+    </div>
+</section>
+
+@if (FormFactor.HasSystemTray)
+{
+    <section class="card fade-in">
+        <div class="card-title"><span>@("\U0001F5A5️")</span> Desktop</div>
+
+        <div class="setting">
+            <div class="setting-text">
+                <div class="setting-name">Close to the notification area</div>
+                <div class="setting-hint">
+                    The window hides instead of quitting. Reopen it from the tray icon;
+                    quit from its right-click menu.
+                </div>
+            </div>
+            <div class="setting-control">
+                <button class="switch @(_draft.CloseToTray ? "on" : "")"
+                        aria-pressed="@_draft.CloseToTray"
+                        @onclick="ToggleCloseToTray"></button>
+            </div>
+        </div>
+
+        <div class="setting">
+            <div class="setting-text">
+                <div class="setting-name">Start hidden in the tray</div>
+                <div class="setting-hint">
+                    Launch the app with <code>--tray</code> and it starts in the notification area
+                    with no window. Handy for a startup shortcut.
+                </div>
+            </div>
+        </div>
+    </section>
+}
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F423")</span> About</div>
+    <p class="muted" style="margin:0 0 8px">
+        Weather @Version — a small, cute forecast app.
+    </p>
+    <p class="muted" style="margin:0 0 8px">
+        Forecasts and place search come from <strong>Open-Meteo</strong>; the location guess falls back to
+        <strong>ipwho.is</strong> and <strong>geojs.io</strong>. None of them need an API key or an account.
+    </p>
+    <p class="muted" style="margin:0">
+        Running on @FormFactor.GetPlatform() (@FormFactor.GetFormFactor()).
+    </p>
+</section>
+
+@code {
+    private const string Version = "v1.0.0";
+
+    private AppSettings _draft = new();
+    private int _cachedCount;
+
+    private int OfflineDays
+    {
+        get => _draft.OfflineDays;
+        set => _draft.OfflineDays = value;
+    }
+
+    private int RefreshMinutes
+    {
+        get => _draft.RefreshIntervalMinutes;
+        set => _draft.RefreshIntervalMinutes = value;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnStateChanged;
+        await State.InitializeAsync();
+        _draft = State.Settings.Clone();
+        _cachedCount = await State.CachedPlaceCountAsync();
+    }
+
+    private Task SetTemperature(TemperatureUnit unit)
+    {
+        _draft.Temperature = unit;
+        return SaveAsync();
+    }
+
+    private Task SetWind(WindUnit unit)
+    {
+        _draft.Wind = unit;
+        return SaveAsync();
+    }
+
+    private Task ToggleDeviceLocation()
+    {
+        _draft.UseDeviceLocation = !_draft.UseDeviceLocation;
+        return SaveAsync();
+    }
+
+    private Task ToggleCloseToTray()
+    {
+        _draft.CloseToTray = !_draft.CloseToTray;
+        return SaveAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        // The draft carries the place list from the live settings, so saving here never
+        // drops a pinned place added on the other screen.
+        _draft.SelectedPlace = State.Settings.SelectedPlace;
+        _draft.SavedPlaces = State.Settings.SavedPlaces;
+
+        await State.ApplySettingsAsync(_draft.Clone());
+        _draft = State.Settings.Clone();
+        _cachedCount = await State.CachedPlaceCountAsync();
+    }
+
+    private async Task ClearCacheAsync()
+    {
+        _ = await State.ClearCacheAsync();
+        _cachedCount = await State.CachedPlaceCountAsync();
+        await State.RefreshAsync(force: true);
+    }
+
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= OnStateChanged;
+}

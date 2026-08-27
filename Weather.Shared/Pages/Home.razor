@@ -1,0 +1,278 @@
+@page "/"
+@implements IDisposable
+@inject WeatherState State
+@inject IJSRuntime Js
+
+<PageTitle>Weather</PageTitle>
+
+@if (State.Result is { HasData: false, Source: ForecastSource.Unavailable } && !State.IsLoading)
+{
+    <div class="banner error fade-in">
+        <span class="banner-emoji">@("\U0001F937")</span>
+        <span>
+            <strong>Can't show the weather right now</strong>
+            <span class="sub">@(State.Result.Error ?? "Something went wrong.")</span>
+        </span>
+    </div>
+}
+
+@if (State.Result.IsOffline && Forecast is not null)
+{
+    <div class="banner offline fade-in">
+        <span class="banner-emoji">@("\U0001F4E6")</span>
+        <span>
+            <strong>Offline — showing saved weather</strong>
+            <span class="sub">
+                Last updated @State.Result.AgeText.
+                Good for @Formatting.OfflineDaysLeft(State.Result.Age, State.Settings.OfflineDays) more
+                @(Formatting.OfflineDaysLeft(State.Result.Age, State.Settings.OfflineDays) == 1 ? "day" : "days") without a connection.
+            </span>
+        </span>
+    </div>
+}
+
+@if (Forecast is { } forecast)
+{
+    var current = forecast.Current;
+    var localNow = DateTimeOffset.UtcNow.ToOffset(forecast.UtcOffset);
+
+    <section class="card hero fade-in">
+        <div class="place-row">
+            <span class="flag">@forecast.Place.FlagEmoji</span>
+            <span>@forecast.Place.DisplayName</span>
+        </div>
+        <div class="local-time">@localNow.ToString("dddd, HH:mm")</div>
+
+        <div class="scene-wrap">
+            <SkyScene Sky="current.Sky" IsDay="current.IsDay" Hero="true" Label="@current.Description" />
+        </div>
+
+        <div class="temp">
+            @Formatting.Temp(current.Temperature)<span class="unit">@forecast.TemperatureUnit</span>
+        </div>
+        <div class="condition">@current.Description</div>
+        <div class="mood">@current.Mood</div>
+
+        <div class="chips">
+            <div class="chip">
+                <span class="chip-emoji">@("\U0001F9E4")</span>
+                <span>
+                    <span class="chip-label">Feels like</span>
+                    <div class="chip-value">@Formatting.Temp(current.FeelsLike)@forecast.TemperatureUnit</div>
+                </span>
+            </div>
+            <div class="chip">
+                <span class="chip-emoji">@("\U0001F4A7")</span>
+                <span>
+                    <span class="chip-label">Humidity</span>
+                    <div class="chip-value">@current.Humidity%</div>
+                </span>
+            </div>
+            <div class="chip">
+                <span class="chip-emoji">@("\U0001F343")</span>
+                <span>
+                    <span class="chip-label">Wind</span>
+                    <div class="chip-value">
+                        @Formatting.Number(current.WindSpeed, 1) @forecast.WindUnit
+                        <span class="sub-value">@Formatting.Direction(current.WindDirection)</span>
+                    </div>
+                </span>
+            </div>
+            <div class="chip">
+                <span class="chip-emoji">@("☔")</span>
+                <span>
+                    <span class="chip-label">Rain today</span>
+                    <div class="chip-value">@(Today?.PrecipitationChance ?? 0)%</div>
+                </span>
+            </div>
+        </div>
+    </section>
+
+    @if (forecast.Hours.Count > 0)
+    {
+        <section class="card fade-in">
+            <div class="card-title"><span>@("⏰")</span> Next 24 hours</div>
+            <div class="hour-strip" id="hour-strip">
+                @foreach (var hour in forecast.Hours)
+                {
+                    <div class="hour @(hour.Time.Hour == localNow.Hour && hour.Time.Date == localNow.Date ? "now" : "")">
+                        <div class="hour-label">
+                            @(hour.Time.Hour == localNow.Hour && hour.Time.Date == localNow.Date ? "Now" : Formatting.Hour(hour.Time))
+                        </div>
+                        <div class="hour-icon">
+                            <SkyScene Sky="hour.Sky" IsDay="hour.IsDay" />
+                        </div>
+                        <div class="hour-temp">@Formatting.Temp(hour.Temperature)°</div>
+                        <div class="hour-pop">@(hour.PrecipitationChance > 0 ? $"{hour.PrecipitationChance}%" : "")</div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    @if (forecast.Days.Count > 0)
+    {
+        var lo = forecast.Days.Min(d => d.Min);
+        var hi = forecast.Days.Max(d => d.Max);
+        var span = Math.Max(1, hi - lo);
+        var today = DateOnly.FromDateTime(localNow.Date);
+
+        <section class="card fade-in">
+            <div class="card-title"><span>@("\U0001F4C6")</span> Week ahead</div>
+            <div class="day-list">
+                @foreach (var day in forecast.Days)
+                {
+                    var left = (day.Min - lo) / span * 100;
+                    var width = Math.Max(6, (day.Max - day.Min) / span * 100);
+
+                    <div class="day">
+                        <div class="day-name">
+                            @Formatting.DayName(day.Date, today)
+                            <small>@Formatting.ShortDate(day.Date)</small>
+                        </div>
+                        <div class="day-icon" title="@day.Description">
+                            <SkyScene Sky="day.Sky" IsDay="true" />
+                        </div>
+                        <div class="range">
+                            <div class="fill" style="left:@Formatting.Number(left, 1)%;width:@Formatting.Number(width, 1)%"></div>
+                        </div>
+                        <div class="day-temps">
+                            @Formatting.Temp(day.Max)°<span class="min">@Formatting.Temp(day.Min)°</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
+
+    @if (Today is { } todayDetail)
+    {
+        <section class="card fade-in">
+            <div class="card-title"><span>@("\U0001F31E")</span> Today in detail</div>
+            <div class="chips">
+                <div class="chip">
+                    <span class="chip-emoji">@("\U0001F305")</span>
+                    <span>
+                        <span class="chip-label">Sunrise</span>
+                        <div class="chip-value">@(todayDetail.Sunrise?.ToString("HH:mm") ?? "—")</div>
+                    </span>
+                </div>
+                <div class="chip">
+                    <span class="chip-emoji">@("\U0001F307")</span>
+                    <span>
+                        <span class="chip-label">Sunset</span>
+                        <div class="chip-value">@(todayDetail.Sunset?.ToString("HH:mm") ?? "—")</div>
+                    </span>
+                </div>
+                <div class="chip">
+                    <span class="chip-emoji">@("\U0001F576️")</span>
+                    <span>
+                        <span class="chip-label">UV index</span>
+                        <div class="chip-value">@Formatting.Number(todayDetail.UvIndexMax, 1) · @Formatting.UvLabel(todayDetail.UvIndexMax)</div>
+                    </span>
+                </div>
+                <div class="chip">
+                    <span class="chip-emoji">@("\U0001F30A")</span>
+                    <span>
+                        <span class="chip-label">Pressure</span>
+                        <div class="chip-value">@Formatting.Number(current.PressureHpa) hPa</div>
+                    </span>
+                </div>
+            </div>
+        </section>
+    }
+}
+else if (State.IsLoading)
+{
+    <section class="card hero fade-in">
+        <div class="scene-wrap">
+            <SkyScene Sky="Sky.FewClouds" IsDay="true" Hero="true" Label="Loading" />
+        </div>
+        <div class="condition">Peeking outside…</div>
+        <div class="mood">Fetching the sky for you</div>
+    </section>
+}
+
+<div class="row-between" style="padding: 2px 6px 0">
+    <span class="muted">
+        @if (Forecast is not null)
+        {
+            @($"Updated {State.Result.AgeText} · Open-Meteo")
+        }
+        else
+        {
+            @("Open-Meteo · no API key needed")
+        }
+    </span>
+    <button class="btn tiny" @onclick="RefreshAsync" disabled="@State.IsLoading">
+        <span class="@(State.IsLoading ? "spin" : "")" style="display:inline-block">@("\U0001F504")</span>
+        @(State.IsLoading ? "Refreshing" : "Refresh")
+    </button>
+</div>
+
+@code {
+    private string? _appliedSky;
+
+    private Forecast? Forecast => State.Forecast;
+
+    private DayForecast? Today
+    {
+        get
+        {
+            if (Forecast is null || Forecast.Days.Count == 0)
+            {
+                return null;
+            }
+
+            var localToday = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(Forecast.UtcOffset).Date);
+            return Forecast.Days.FirstOrDefault(d => d.Date == localToday) ?? Forecast.Days[0];
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnStateChanged;
+        await State.InitializeAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var wanted = SkyClass();
+        if (wanted == _appliedSky)
+        {
+            return;
+        }
+
+        _appliedSky = wanted;
+
+        try
+        {
+            await Js.InvokeVoidAsync("weatherApp.setSky", wanted);
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit went away mid-update; nothing to repaint.
+        }
+        catch (Exception)
+        {
+            // Styling is cosmetic: never let it break the page.
+            _appliedSky = null;
+        }
+    }
+
+    private string SkyClass()
+    {
+        var current = Forecast?.Current;
+        var sky = current?.Sky ?? Sky.FewClouds;
+        var isDay = current?.IsDay ?? true;
+        var name = sky.ToString().ToLowerInvariant();
+
+        return $"sky-{name}-{(isDay ? "day" : "night")}{(isDay ? "" : " night")}";
+    }
+
+    private Task RefreshAsync() => State.RefreshAsync(force: true);
+
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= OnStateChanged;
+}

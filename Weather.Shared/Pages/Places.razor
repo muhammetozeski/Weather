@@ -1,0 +1,183 @@
+@page "/places"
+@implements IDisposable
+@inject WeatherState State
+
+<PageTitle>Places · Weather</PageTitle>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F50D")</span> Find a place</div>
+    <div class="search-row">
+        <input class="field"
+               type="search"
+               placeholder="City name…"
+               @bind="_query"
+               @bind:event="oninput"
+               @onkeydown="OnKeyDown" />
+        <button class="btn icon primary" @onclick="SearchAsync" disabled="@(_searching || string.IsNullOrWhiteSpace(_query))">
+            <span class="@(_searching ? "spin" : "")" style="display:inline-block">@(_searching ? "\U0001F504" : "\U0001F50D")</span>
+        </button>
+    </div>
+
+    @if (_searched && _results.Count == 0 && !_searching)
+    {
+        <div class="empty">
+            <span class="empty-emoji">@("\U0001F9ED")</span>
+            Nothing found for “@_lastQuery”. Try another spelling?
+        </div>
+    }
+
+    @if (_results.Count > 0)
+    {
+        <div class="result-list">
+            @foreach (var place in _results)
+            {
+                <button class="result" @onclick="() => UseAsync(place)">
+                    <span style="font-size:1.3rem">@place.FlagEmoji</span>
+                    <span style="flex:1;min-width:0">
+                        <div class="result-name">@place.Name</div>
+                        <div class="result-sub">@Subtitle(place)</div>
+                    </span>
+                    <span style="opacity:.5">@("→")</span>
+                </button>
+            }
+        </div>
+    }
+</section>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F4CC")</span> Pinned places</div>
+
+    @if (State.Settings.SavedPlaces.Count == 0)
+    {
+        <div class="empty">
+            <span class="empty-emoji">@("\U0001F43E")</span>
+            No pinned places yet. Search above and pin the ones you check often —
+            they get saved for offline too.
+        </div>
+    }
+    else
+    {
+        <div class="result-list">
+            @foreach (var place in State.Settings.SavedPlaces)
+            {
+                <div class="saved @(State.Place?.Key == place.Key ? "current" : "")">
+                    <span style="font-size:1.3rem">@place.FlagEmoji</span>
+                    <span class="grow" @onclick="() => UseAsync(place)">
+                        <div class="result-name">@place.Name</div>
+                        <div class="result-sub">@Subtitle(place)</div>
+                    </span>
+                    <button class="btn tiny ghost" title="Unpin" @onclick="() => RemoveAsync(place)">@("\U0001F5D1️")</button>
+                </div>
+            }
+        </div>
+    }
+</section>
+
+<section class="card fade-in">
+    <div class="card-title"><span>@("\U0001F4CD")</span> Where am I?</div>
+    <p class="muted" style="margin:0 0 12px">
+        Picks your place from the device location service, falling back to a keyless IP lookup.
+    </p>
+    <button class="btn primary" @onclick="DetectAsync" disabled="@_detecting">
+        <span class="@(_detecting ? "spin" : "")" style="display:inline-block">@("\U0001F9ED")</span>
+        @(_detecting ? "Looking…" : "Detect my location")
+    </button>
+</section>
+
+@code {
+    private string _query = string.Empty;
+    private string _lastQuery = string.Empty;
+    private IReadOnlyList<GeoPlace> _results = [];
+    private bool _searching;
+    private bool _searched;
+    private bool _detecting;
+
+    [Inject]
+    private LocationResolver Resolver { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        State.Changed += OnStateChanged;
+        await State.InitializeAsync();
+    }
+
+    private static string Subtitle(GeoPlace place)
+    {
+        var parts = new List<string>();
+        if (place.Region is { Length: > 0 } region && !string.Equals(region, place.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            parts.Add(region);
+        }
+
+        if (place.Country is { Length: > 0 } country)
+        {
+            parts.Add(country);
+        }
+
+        // Invariant on purpose: a coordinate pair with the local decimal comma reads as
+        // four numbers instead of two.
+        parts.Add(string.Create(
+            System.Globalization.CultureInfo.InvariantCulture,
+            $"{place.Latitude:0.00}, {place.Longitude:0.00}"));
+
+        return string.Join(" · ", parts);
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs args)
+    {
+        if (args.Key == "Enter")
+        {
+            await SearchAsync();
+        }
+    }
+
+    private async Task SearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_query))
+        {
+            return;
+        }
+
+        _searching = true;
+        _lastQuery = _query.Trim();
+
+        try
+        {
+            _results = await State.SearchAsync(_lastQuery);
+        }
+        finally
+        {
+            _searching = false;
+            _searched = true;
+        }
+    }
+
+    private async Task UseAsync(GeoPlace place)
+    {
+        await State.SavePlaceAsync(place);
+        await State.SelectPlaceAsync(place);
+        _results = [];
+        _searched = false;
+        _query = string.Empty;
+    }
+
+    private Task RemoveAsync(GeoPlace place) => State.RemovePlaceAsync(place);
+
+    private async Task DetectAsync()
+    {
+        _detecting = true;
+        try
+        {
+            var place = await Resolver.ResolveAsync(State.Settings);
+            await UseAsync(place);
+        }
+        finally
+        {
+            _detecting = false;
+        }
+    }
+
+    private void OnStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => State.Changed -= OnStateChanged;
+}

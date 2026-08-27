@@ -1,0 +1,195 @@
+@using Weather.Shared.Models
+
+@*
+    The weather drawing. Everything is inline SVG plus CSS keyframes, so it animates
+    with no images, no icon font and no network access.
+    Hero mode adds the face; the small variant is used in the hourly and daily lists.
+*@
+
+<svg class="scene @(Hero ? "scene-hero" : "scene-small")"
+     viewBox="@ViewBox"
+     xmlns="http://www.w3.org/2000/svg"
+     role="img"
+     aria-label="@Label">
+    <defs>
+        <radialGradient id="@($"sun-{_id}")" cx="35%" cy="30%">
+            <stop offset="0%" stop-color="#fff3b0" />
+            <stop offset="100%" stop-color="#ffbe45" />
+        </radialGradient>
+        <linearGradient id="@($"moon-{_id}")" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="#fdfbf0" />
+            <stop offset="100%" stop-color="#d9d3f0" />
+        </linearGradient>
+        <linearGradient id="@($"cloud-{_id}")" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="@CloudTop" />
+            <stop offset="100%" stop-color="@CloudBottom" />
+        </linearGradient>
+    </defs>
+
+    @if (ShowStars)
+    {
+        <g class="scene-stars">
+            <circle cx="20" cy="20" r="1.8" />
+            <circle cx="98" cy="28" r="1.5" style="animation-delay:.6s" />
+            <circle cx="34" cy="12" r="1.2" style="animation-delay:1.2s" />
+            <circle cx="86" cy="14" r="1.6" style="animation-delay:1.8s" />
+            <circle cx="12" cy="44" r="1.2" style="animation-delay:2.4s" />
+        </g>
+    }
+
+    @if (ShowSun)
+    {
+        <g transform="@SunTransform">
+            <g class="scene-float">
+                <g class="scene-rays">
+                    @for (var i = 0; i < 8; i++)
+                    {
+                        <rect x="58.6" y="14" width="2.8" height="9" rx="1.4"
+                              transform="@($"rotate({i * 45} 60 48)")" />
+                    }
+                </g>
+                <circle cx="60" cy="48" r="20" fill="@($"url(#sun-{_id})")" />
+            </g>
+        </g>
+    }
+
+    @if (ShowMoon)
+    {
+        <g transform="@SunTransform">
+            <g class="scene-float">
+                <circle cx="60" cy="48" r="19" fill="@($"url(#moon-{_id})")" />
+                <circle cx="52" cy="42" r="3.4" fill="#cdc6e6" opacity=".7" />
+                <circle cx="66" cy="55" r="2.6" fill="#cdc6e6" opacity=".6" />
+                <circle cx="63" cy="39" r="2" fill="#cdc6e6" opacity=".5" />
+            </g>
+        </g>
+    }
+
+    @if (ShowCloud)
+    {
+        <g class="scene-cloud" fill="@($"url(#cloud-{_id})")">
+            <ellipse cx="44" cy="62" rx="15" ry="13" />
+            <ellipse cx="62" cy="55" rx="20" ry="18" />
+            <ellipse cx="80" cy="63" rx="14" ry="12" />
+            <rect x="44" y="60" width="36" height="14" rx="7" />
+        </g>
+    }
+
+    @if (Precip is Sky.Rain or Sky.Drizzle or Sky.Sleet)
+    {
+        <g class="scene-rain" stroke="#5aa7dd" stroke-width="3.2" stroke-linecap="round">
+            <line x1="50" y1="78" x2="48" y2="86" />
+            <line x1="61" y1="78" x2="59" y2="86" style="animation-delay:.35s" />
+            <line x1="72" y1="78" x2="70" y2="86" style="animation-delay:.7s" />
+        </g>
+    }
+
+    @if (Precip is Sky.Snow or Sky.Sleet)
+    {
+        <g class="scene-snow" fill="#ffffff" stroke="#bcd9f0" stroke-width="1">
+            <circle cx="49" cy="80" r="3.2" />
+            <circle cx="61" cy="80" r="2.8" style="animation-delay:.5s" />
+            <circle cx="73" cy="80" r="3.2" style="animation-delay:1s" />
+        </g>
+    }
+
+    @if (Sky is Sky.Thunder)
+    {
+        <g class="scene-bolt">
+            <path d="M64 72 L52 90 L60 90 L56 100 L72 80 L63 80 Z" fill="#ffd043" stroke="#f0a800" stroke-width="1.5" stroke-linejoin="round" />
+        </g>
+    }
+
+    @if (Sky is Sky.Fog)
+    {
+        <g class="scene-fog" stroke="#ffffff" stroke-width="6" stroke-linecap="round" opacity=".85">
+            <line x1="34" y1="80" x2="86" y2="80" />
+            <line x1="42" y1="90" x2="78" y2="90" style="animation-delay:.9s" />
+        </g>
+    }
+
+    @if (Hero)
+    {
+        <g class="scene-face" transform="@FaceTransform">
+            <g class="scene-eyes" fill="@FaceInk">
+                <ellipse cx="-9" cy="-2" rx="2.6" ry="3.4" />
+                <ellipse cx="9" cy="-2" rx="2.6" ry="3.4" />
+            </g>
+            <g fill="#ff9db1" opacity=".7">
+                <ellipse cx="-16" cy="5" rx="4.6" ry="3" />
+                <ellipse cx="16" cy="5" rx="4.6" ry="3" />
+            </g>
+            <path d="M-5 5 Q0 10 5 5" fill="none" stroke="@FaceInk" stroke-width="2" stroke-linecap="round" />
+        </g>
+    }
+</svg>
+
+@code {
+    private readonly string _id = Guid.NewGuid().ToString("N")[..8];
+
+    [Parameter, EditorRequired]
+    public Sky Sky { get; set; }
+
+    [Parameter]
+    public bool IsDay { get; set; } = true;
+
+    /// <summary>Large variant with the face, used once per screen.</summary>
+    [Parameter]
+    public bool Hero { get; set; }
+
+    [Parameter]
+    public string? Label { get; set; }
+
+    private bool ShowSun => IsDay && Sky is Sky.Clear or Sky.FewClouds or Sky.Cloudy;
+
+    private bool ShowMoon => !IsDay && Sky is Sky.Clear or Sky.FewClouds or Sky.Cloudy;
+
+    private bool ShowStars => !IsDay && Sky is Sky.Clear or Sky.FewClouds;
+
+    private bool ShowCloud => Sky is not Sky.Clear;
+
+    private Sky Precip => Sky;
+
+    private bool HasFallingBits => Sky is Sky.Rain or Sky.Drizzle or Sky.Sleet or Sky.Snow or Sky.Thunder or Sky.Fog;
+
+    /// <summary>
+    /// The viewBox is trimmed to whatever is actually drawn. Without this an overcast sky
+    /// would reserve the sun's space at the top and the rain's space at the bottom, and sit
+    /// in the middle of a tall empty box.
+    /// </summary>
+    private string ViewBox
+    {
+        get
+        {
+            var top = ShowSun || ShowMoon ? (ShowCloud ? -6 : 12) : 30;
+            var bottom = HasFallingBits ? 104 : ShowCloud ? 78 : 84;
+            return $"0 {top} 120 {bottom - top}";
+        }
+    }
+
+    /// <summary>With a cloud in front, the sun slides up and to the left to peek out.</summary>
+    private string SunTransform => ShowCloud ? "translate(-16 -14) scale(0.78)" : "translate(0 0)";
+
+    /// <summary>The face sits on whichever shape is in front.</summary>
+    private string FaceTransform => ShowCloud ? "translate(62 57)" : "translate(60 48)";
+
+    private string FaceInk => ShowCloud ? "#4a6178" : "#a5651a";
+
+    private string CloudTop => Sky switch
+    {
+        Sky.Thunder => "#8d97b8",
+        Sky.Rain or Sky.Sleet => "#b8c9da",
+        Sky.Overcast => "#c8d3de",
+        Sky.Fog => "#dbe3ea",
+        _ => "#ffffff"
+    };
+
+    private string CloudBottom => Sky switch
+    {
+        Sky.Thunder => "#69739a",
+        Sky.Rain or Sky.Sleet => "#9db1c6",
+        Sky.Overcast => "#aab8c6",
+        Sky.Fog => "#c3ced7",
+        _ => "#dcecf8"
+    };
+}

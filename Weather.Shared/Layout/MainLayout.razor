@@ -1,0 +1,25 @@
+@inherits LayoutComponentBase
+
+<div class="app-shell">
+    <main class="app-main">
+        @Body
+    </main>
+</div>
+
+<nav class="app-nav">
+    <NavLink href="" Match="NavLinkMatch.All">
+        <span class="nav-emoji">@("\U0001F324️")</span> Today
+    </NavLink>
+    <NavLink href="places">
+        <span class="nav-emoji">@("\U0001F4CD")</span> Places
+    </NavLink>
+    <NavLink href="settings">
+        <span class="nav-emoji">@("\U0001F9F8")</span> Settings
+    </NavLink>
+</nav>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Something went sideways.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
