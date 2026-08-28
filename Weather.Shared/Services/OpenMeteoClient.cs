@@ -15,6 +15,12 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
     private const string ForecastEndpoint = "https://api.open-meteo.com/v1/forecast";
     private const string GeocodeEndpoint = "https://geocoding-api.open-meteo.com/v1/search";
 
+    /// <summary>
+    /// The most Open-Meteo will hand out. Asking for 17 comes back as
+    /// "Forecast days is invalid. Allowed range 0 to 16."
+    /// </summary>
+    public const int MaxForecastDays = 16;
+
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
     public async Task<Forecast> GetForecastAsync(
@@ -22,16 +28,19 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
         AppSettings settings,
         CancellationToken cancellationToken = default)
     {
+        // Only the fields the UI actually draws, over the longest horizon the API allows.
+        // The long horizon is what makes the offline window worth having: a cache taken
+        // today still has eleven usable days after five days without a connection.
         var url =
             $"{ForecastEndpoint}?latitude={place.Latitude.ToString("0.####", Inv)}" +
             $"&longitude={place.Longitude.ToString("0.####", Inv)}" +
             "&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation," +
-            "weather_code,cloud_cover,pressure_msl,wind_speed_10m,wind_direction_10m" +
+            "weather_code,pressure_msl,wind_speed_10m,wind_direction_10m" +
             "&hourly=temperature_2m,weather_code,precipitation_probability,is_day" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum," +
-            "precipitation_probability_max,wind_speed_10m_max,uv_index_max,sunrise,sunset" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min," +
+            "precipitation_probability_max,uv_index_max,sunrise,sunset" +
             $"&temperature_unit={settings.TemperatureApiUnit}&wind_speed_unit={settings.WindApiUnit}" +
-            "&timezone=auto&forecast_days=7&forecast_hours=24";
+            $"&timezone=auto&forecast_days={MaxForecastDays}";
 
         logger.LogDebug("Requesting forecast for {Place}", place.DisplayName);
 
@@ -130,7 +139,6 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
             WindDirection = dto.Current?.WindDirection ?? 0,
             Precipitation = dto.Current?.Precipitation ?? 0,
             PressureHpa = dto.Current?.Pressure ?? 0,
-            CloudCover = dto.Current?.CloudCover ?? 0,
             WeatherCode = dto.Current?.WeatherCode ?? 0,
             IsDay = (dto.Current?.IsDay ?? 1) == 1
         };
@@ -146,9 +154,7 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
                     WeatherCode = At(dto.Daily.WeatherCode, i, 0),
                     Max = At(dto.Daily.Max, i, 0d),
                     Min = At(dto.Daily.Min, i, 0d),
-                    PrecipitationSum = At(dto.Daily.PrecipitationSum, i, 0d),
                     PrecipitationChance = At(dto.Daily.PrecipitationChance, i, 0),
-                    WindMax = At(dto.Daily.WindMax, i, 0d),
                     UvIndexMax = At(dto.Daily.UvIndexMax, i, 0d),
                     Sunrise = ParseTimeOnly(AtOrNull(dto.Daily.Sunrise, i)),
                     Sunset = ParseTimeOnly(AtOrNull(dto.Daily.Sunset, i))
@@ -243,9 +249,6 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
         [JsonPropertyName("weather_code")]
         public int WeatherCode { get; set; }
 
-        [JsonPropertyName("cloud_cover")]
-        public int CloudCover { get; set; }
-
         [JsonPropertyName("pressure_msl")]
         public double Pressure { get; set; }
 
@@ -288,14 +291,8 @@ public sealed class OpenMeteoClient(HttpClient http, ILogger<OpenMeteoClient> lo
         [JsonPropertyName("temperature_2m_min")]
         public List<double>? Min { get; set; }
 
-        [JsonPropertyName("precipitation_sum")]
-        public List<double>? PrecipitationSum { get; set; }
-
         [JsonPropertyName("precipitation_probability_max")]
         public List<int>? PrecipitationChance { get; set; }
-
-        [JsonPropertyName("wind_speed_10m_max")]
-        public List<double>? WindMax { get; set; }
 
         [JsonPropertyName("uv_index_max")]
         public List<double>? UvIndexMax { get; set; }
