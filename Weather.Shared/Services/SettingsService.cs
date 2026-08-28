@@ -1,11 +1,14 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Weather.Shared.Models;
 
 namespace Weather.Shared.Services;
 
 /// <summary>Loads and persists <see cref="AppSettings"/>. Never throws at the caller.</summary>
-public sealed class SettingsService(IAppStorage storage, ILogger<SettingsService> logger)
+public sealed class SettingsService(
+    [FromKeyedServices(StorageKeys.UserData)] IAppStorage storage,
+    ILogger<SettingsService> logger)
 {
     private const string Key = "settings";
 

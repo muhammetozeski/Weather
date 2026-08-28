@@ -11,13 +11,14 @@ builder.Services.AddRazorComponents()
 // Add device-specific services used by the Weather.Shared project
 builder.Services.AddSingleton<IFormFactor, FormFactor>();
 
-// Settings and the offline cache live next to the site content.
-builder.Services.AddSingleton<IAppStorage>(sp => new FileAppStorage(
-    Path.Combine(builder.Environment.ContentRootPath, "App_Data"),
-    sp.GetRequiredService<ILogger<FileAppStorage>>()));
+// Settings and the offline cache live next to the site content, split the same way as on
+// the desktop: UserData is the user's choices, UserCache is only re-downloadable data.
+var appData = Path.Combine(builder.Environment.ContentRootPath, "App_Data");
 
 // Scoped state: each browser session gets its own selection instead of steering the others.
-builder.Services.AddWeatherCore(ServiceLifetime.Scoped);
+builder.Services.AddWeatherCore(
+    new WeatherPaths(Path.Combine(appData, "UserData"), Path.Combine(appData, "UserCache")),
+    ServiceLifetime.Scoped);
 
 var app = builder.Build();
 

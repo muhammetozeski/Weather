@@ -13,6 +13,10 @@ public partial class App : MauiWinUIApplication
 {
     public App()
     {
+        // Before anything can touch a WebView: the loader reads the profile location once,
+        // when it builds its environment, so this has to happen first.
+        AppLayout.RedirectWebViewProfile();
+
         this.InitializeComponent();
     }
 

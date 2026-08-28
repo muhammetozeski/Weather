@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject WeatherState State
 @inject IFormFactor FormFactor
+@inject WeatherPaths Paths
 
 <PageTitle>Settings · Weather</PageTitle>
 
@@ -76,12 +77,23 @@
         <div class="setting-text">
             <div class="setting-name">Saved places on disk</div>
             <div class="setting-hint">
-                @_cachedCount place@(_cachedCount == 1 ? "" : "s") cached.
+                @_cachedCount place@(_cachedCount == 1 ? "" : "s") cached, about @CacheSizeText.
                 Entries past the window above are swept at startup.
             </div>
         </div>
         <div class="setting-control">
             <button class="btn tiny" @onclick="ClearCacheAsync" disabled="@(_cachedCount == 0)">Clear</button>
+        </div>
+    </div>
+
+    <div class="setting">
+        <div class="setting-text">
+            <div class="setting-name">Where it is kept</div>
+            <div class="setting-hint">
+                Forecasts: <code>@Paths.UserCacheDirectory</code><br />
+                Settings and pinned places: <code>@Paths.UserDataDirectory</code><br />
+                Deleting both folders resets the app to a first run.
+            </div>
         </div>
     </div>
 </section>
@@ -151,10 +163,15 @@
 </section>
 
 @code {
-    private const string Version = "v1.0.0";
+    private const string Version = "v1.1.0";
 
     private AppSettings _draft = new();
     private int _cachedCount;
+    private long _cachedBytes;
+
+    private string CacheSizeText => _cachedBytes < 1024
+        ? $"{_cachedBytes} bytes"
+        : $"{Formatting.Number(_cachedBytes / 1024.0, 1)} KB";
 
     private int OfflineDays
     {
@@ -174,6 +191,7 @@
         await State.InitializeAsync();
         _draft = State.Settings.Clone();
         _cachedCount = await State.CachedPlaceCountAsync();
+        _cachedBytes = await State.CachedBytesAsync();
     }
 
     private Task SetTemperature(TemperatureUnit unit)
@@ -210,12 +228,14 @@
         await State.ApplySettingsAsync(_draft.Clone());
         _draft = State.Settings.Clone();
         _cachedCount = await State.CachedPlaceCountAsync();
+        _cachedBytes = await State.CachedBytesAsync();
     }
 
     private async Task ClearCacheAsync()
     {
         _ = await State.ClearCacheAsync();
         _cachedCount = await State.CachedPlaceCountAsync();
+        _cachedBytes = await State.CachedBytesAsync();
         await State.RefreshAsync(force: true);
     }
 

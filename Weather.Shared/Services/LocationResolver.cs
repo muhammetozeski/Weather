@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Weather.Shared.Models;
 
@@ -14,7 +15,7 @@ public sealed class LocationResolver(
     HttpClient http,
     IDeviceLocation deviceLocation,
     OpenMeteoClient openMeteo,
-    IAppStorage storage,
+    [FromKeyedServices(StorageKeys.UserData)] IAppStorage storage,
     ILogger<LocationResolver> logger)
 {
     private const string LastKnownKey = "last-known-place";

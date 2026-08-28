@@ -18,4 +18,7 @@ public interface IAppStorage
 
     /// <summary>When the entry was last written, or null if it does not exist.</summary>
     Task<DateTimeOffset?> GetWriteTimeAsync(string key, CancellationToken cancellationToken = default);
+
+    /// <summary>Bytes the entry occupies, or 0 if it does not exist.</summary>
+    Task<long> GetSizeAsync(string key, CancellationToken cancellationToken = default);
 }

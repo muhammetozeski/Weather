@@ -1,14 +1,15 @@
 using System.Net;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Weather.Shared.Services;
 
 public static class WeatherServiceCollectionExtensions
 {
     /// <summary>
-    /// Registers everything the shared UI needs. The host must already have registered its own
-    /// <see cref="IAppStorage"/> and, if it has one, its <see cref="IDeviceLocation"/>.
+    /// Registers everything the shared UI needs. The host supplies the two storage
+    /// directories and, if it has one, its own <see cref="IDeviceLocation"/>.
     /// </summary>
     /// <param name="stateLifetime">
     /// Singleton for the desktop app (the tray icon shares the state with the window);
@@ -16,9 +17,17 @@ public static class WeatherServiceCollectionExtensions
     /// </param>
     public static IServiceCollection AddWeatherCore(
         this IServiceCollection services,
+        WeatherPaths paths,
         ServiceLifetime stateLifetime = ServiceLifetime.Singleton)
     {
         services.TryAddSingleton<IDeviceLocation, NullDeviceLocation>();
+        services.AddSingleton(paths);
+
+        services.AddKeyedSingleton<IAppStorage>(StorageKeys.UserData, (sp, _) =>
+            new FileAppStorage(paths.UserDataDirectory, sp.GetRequiredService<ILogger<FileAppStorage>>()));
+
+        services.AddKeyedSingleton<IAppStorage>(StorageKeys.UserCache, (sp, _) =>
+            new FileAppStorage(paths.UserCacheDirectory, sp.GetRequiredService<ILogger<FileAppStorage>>()));
 
         services.AddSingleton(_ =>
         {
@@ -32,7 +41,7 @@ public static class WeatherServiceCollectionExtensions
                 Timeout = TimeSpan.FromSeconds(15)
             };
 
-            http.DefaultRequestHeaders.UserAgent.ParseAdd("Weather/1.0 (+https://github.com/muhammetozeski/Weather)");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Weather/1.1 (+https://github.com/muhammetozeski/Weather)");
             return http;
         });
 

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Weather.Shared.Models;
 
@@ -9,7 +10,9 @@ namespace Weather.Shared.Services;
 /// something useful with no connection. Entries stay usable for
 /// <see cref="AppSettings.OfflineDays"/> days and are swept once they pass that age.
 /// </summary>
-public sealed class ForecastCache(IAppStorage storage, ILogger<ForecastCache> logger)
+public sealed class ForecastCache(
+    [FromKeyedServices(StorageKeys.UserCache)] IAppStorage storage,
+    ILogger<ForecastCache> logger)
 {
     private const string KeyPrefix = "forecast-";
 
@@ -137,6 +140,30 @@ public sealed class ForecastCache(IAppStorage storage, ILogger<ForecastCache> lo
         }
 
         return removed;
+    }
+
+    /// <summary>
+    /// Total bytes the cache occupies. One file per place, overwritten on every refresh —
+    /// so this tracks the number of places, not how long the app has been running.
+    /// </summary>
+    public async Task<long> TotalBytesAsync(CancellationToken cancellationToken = default)
+    {
+        var total = 0L;
+
+        try
+        {
+            var keys = await storage.ListKeysAsync(KeyPrefix, cancellationToken).ConfigureAwait(false);
+            foreach (var key in keys)
+            {
+                total += await storage.GetSizeAsync(key, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not measure the cache.");
+        }
+
+        return total;
     }
 
     public async Task<int> CountAsync(CancellationToken cancellationToken = default)

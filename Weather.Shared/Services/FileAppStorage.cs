@@ -21,14 +21,8 @@ public sealed class FileAppStorage : IAppStorage
         _directory = directory;
         _logger = logger;
 
-        try
-        {
-            Directory.CreateDirectory(_directory);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Could not create the data directory {Directory}.", _directory);
-        }
+        // The directory is created on the first write, not here: an app that never gets far
+        // enough to save anything should not leave empty folders behind.
     }
 
     /// <summary>Where the JSON files live. Shown in Settings so the user can find them.</summary>
@@ -187,6 +181,22 @@ public sealed class FileAppStorage : IAppStorage
         {
             _logger.LogWarning(ex, "Could not stat {Path}.", path);
             return Task.FromResult<DateTimeOffset?>(null);
+        }
+    }
+
+    public Task<long> GetSizeAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var path = PathFor(key);
+
+        try
+        {
+            var info = new FileInfo(path);
+            return Task.FromResult(info.Exists ? info.Length : 0L);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not measure {Path}.", path);
+            return Task.FromResult(0L);
         }
     }
 

@@ -126,6 +126,9 @@ public sealed class WeatherState(
     public Task<int> CachedPlaceCountAsync(CancellationToken cancellationToken = default) =>
         cache.CountAsync(cancellationToken);
 
+    public Task<long> CachedBytesAsync(CancellationToken cancellationToken = default) =>
+        cache.TotalBytesAsync(cancellationToken);
+
     public async Task SelectPlaceAsync(GeoPlace place, CancellationToken cancellationToken = default)
     {
         Place = place;

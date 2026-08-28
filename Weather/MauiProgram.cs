@@ -24,13 +24,11 @@ public static class MauiProgram
         builder.Services.AddSingleton<IFormFactor, FormFactor>();
         builder.Services.AddSingleton<IDeviceLocation, MauiDeviceLocation>();
 
-        // Everything the app remembers lives beside the app data folder, so it survives
-        // updates and is readable with no network at all.
-        builder.Services.AddSingleton<IAppStorage>(sp => new FileAppStorage(
-            Path.Combine(FileSystem.AppDataDirectory, "data"),
-            sp.GetRequiredService<ILogger<FileAppStorage>>()));
-
-        builder.Services.AddWeatherCore(ServiceLifetime.Singleton);
+        // Settings and forecasts sit next to the launcher rather than in a hidden profile
+        // folder, so the app stays portable and the user can clear either one by hand.
+        builder.Services.AddWeatherCore(
+            new WeatherPaths(AppLayout.UserData, AppLayout.UserCache),
+            ServiceLifetime.Singleton);
 
         builder.Services.AddMauiBlazorWebView();
 

@@ -785,6 +785,19 @@ select.field {
     flex: none;
 }
 
+/* Windows paths are long and have no spaces to break on. */
+.setting-hint code {
+    display: inline-block;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+    font-size: 0.72rem;
+    line-height: 1.5;
+    padding: 1px 5px;
+    border-radius: 6px;
+    background: rgba(140, 165, 190, 0.2);
+}
+
 .switch {
     position: relative;
     width: 50px;
