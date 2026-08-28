@@ -16,7 +16,7 @@ and keeps working for 30 days without a connection.
 
 <img src="docs/today-night.png" width="270" alt="Today, night theme" />
 <img src="docs/today-day.png" width="270" alt="Today, day theme" />
-<img src="docs/week-ahead.png" width="270" alt="Week ahead" />
+<img src="docs/week-ahead.png" width="270" alt="Daily outlook" />
 
 </div>
 
@@ -24,7 +24,7 @@ and keeps working for 30 days without a connection.
 
 ## What it is
 
-Weather shows the current conditions, the next 24 hours and the coming week for one place
+Weather shows the current conditions, the next 24 hours and a 16-day outlook for one place
 at a time. It runs as a Windows desktop app built with .NET MAUI Blazor Hybrid, and the same
 UI also runs as an ASP.NET Core Blazor Server app in a browser. Both hosts share one Razor
 class library, so there is a single copy of the screens, the models and the service layer.
@@ -40,11 +40,12 @@ the network switched off.
 | **No API key** | Forecasts, place search and the location guess all use open endpoints. Nothing to register for, nothing to configure. |
 | **Notification area** | A tray icon with a live tooltip, a right-click menu (open / refresh / exit), and a window that hides instead of quitting. |
 | **Start hidden** | `Weather.exe --tray` comes up with only the tray icon, which is what a startup shortcut wants. |
-| **30 days offline** | The last successful forecast for every place is kept on disk and served when the network is gone, always labelled with how old it is. |
+| **16-day horizon, 30 days offline** | Every refresh saves the longest outlook the API offers, so days without a connection eat into the outlook instead of ending it. |
 | **Single instance** | Launching it again while it sits in the tray brings the existing window up instead of starting a second copy. |
 | **Day and night themes** | The background, the ink and the artwork follow the sky and the time of day at the selected place. |
 | **Pinned places** | Pin the cities you check often; pinning also warms their cache so they are readable offline later. |
 | **Units** | °C/°F and km/h · m/s · mph, applied by refetching so the displayed numbers are never converted twice. |
+| **Local dates** | Weekday names, month names and number formats follow the operating system's language. |
 
 <div align="center">
 <img src="docs/offline.png" width="270" alt="Offline banner" />
@@ -67,8 +68,10 @@ default. It never ends up with a blank screen because of location.
 
 ## How the offline window works
 
-Every successful response is written to a JSON file under the per-user app data folder,
-stamped with the moment it came off the network.
+Every successful response is written to a JSON file under `UserCache`, stamped with the
+moment it came off the network. Each request asks for **16 days**, which is the most
+Open-Meteo will return (asking for 17 is rejected with *"Allowed range 0 to 16"*), along with
+the matching 384 hourly entries. Only the fields the screens actually draw are requested.
 
 1. A cached entry younger than **15 minutes** is reused as-is, so the API is not hammered.
 2. Otherwise the network is tried. On success the cache is replaced.
@@ -78,8 +81,26 @@ stamped with the moment it came off the network.
 4. If the request fails and the entry is older than the window, the app says so plainly
    rather than showing month-old numbers as if they were current.
 
-Entries past the window are swept at start-up. Nothing is ever displayed without its age
-attached — the banner and the "Updated …" line come from the same state the tray tooltip reads.
+**A cached outlook shrinks, it does not go stale.** Days and hours that have already happened
+are dropped before anything is drawn, so a 16-day forecast taken three days ago renders as a
+13-day outlook headed by today — not as sixteen rows with three expired ones at the top. The
+hourly strip likewise starts at the current hour, which is why the full 384 hours are kept
+rather than just the first day. Once every saved day is in the past, the app keeps showing the
+last reading and says the outlook has run out instead of inventing one.
+
+### How much it stores
+
+One file per place, overwritten on every refresh — the cache tracks how many places you
+follow, not how long the app has been running. Nothing accumulates.
+
+| | Measured |
+|---|---|
+| One place, 16 days + 384 hours | ~42 KB |
+| Settings and pinned places | ~0.4 KB total |
+| Five pinned places | ~210 KB |
+
+Settings shows the live figure and has a *Clear* button. Entries past the retention window are
+swept at start-up.
 
 ## Architecture
 
@@ -96,7 +117,7 @@ Weather.sln
 ├── Weather/                 .NET MAUI Blazor Hybrid host (Windows)
 │   ├── Services/            MauiDeviceLocation, FormFactor
 │   └── Platforms/Windows/   TrayIcon (Shell_NotifyIcon), TrayHost, SingleInstance,
-│                            StartupArguments, NativeMethods
+│                            StartupArguments, AppLayout, NativeMethods
 │
 └── Weather.Web/             ASP.NET Core Blazor Server host
     └── Services/            FormFactor
@@ -124,16 +145,32 @@ always matches the taskbar.
 ## Install
 
 Download a build from the [releases page](https://github.com/muhammetozeski/Weather/releases),
-unzip it anywhere and run `Weather.exe`.
+unzip it anywhere and run `Weather.exe` from the top of the folder.
 
 | Build | Needs .NET installed | Unzipped size |
 |---|---|---|
 | `Weather-win-x64-portable` | no | ~239 MB |
 | `Weather-win-x64-RequiresNET10` | yes, .NET 10 desktop runtime | ~133 MB |
 
+### Folder layout
+
 A MAUI Blazor Hybrid app cannot ship as one loose `.exe`: the .NET single-file bundler only
-bundles files at the root of the publish directory, and the Blazor host needs its `wwwroot`
-subtree on disk. So the app ships as a folder — keep `Weather.exe` and `wwwroot` together.
+bundles files sitting at the root of the publish directory, while the Blazor host needs its
+`wwwroot` subtree on disk. Rather than leaving six hundred files in the open, the published app
+is tucked away and a small launcher fronts it.
+
+```
+Weather\
+├── Weather.exe     launcher — starts AppData\Weather.exe and forwards every argument
+├── AppData\        the published app; nothing here is ever written to
+├── UserData\       settings and pinned places        (created on first save)
+├── UserCache\      saved forecasts, safe to delete   (created on first refresh)
+└── AppCache\       WebView2 profile and throwaway state
+```
+
+Deleting `UserData` and `UserCache` puts the app back to a first run. Deleting `UserCache`
+alone only costs a round trip to the network. If the install folder turns out to be read-only,
+all four move under `%LOCALAPPDATA%\Weather` instead.
 
 ### Start with Windows, hidden
 
@@ -185,16 +222,14 @@ dotnet workload install maui-windows
 > and the published app renders unstyled. Compressing files read off the local disk buys
 > nothing here.
 
-## Where data is stored
+## Language
 
-| What | Where |
-|---|---|
-| Settings, pinned places | `%LOCALAPPDATA%\<Company>\com.muhammetozeski.weather\Data\data\settings.json` |
-| Cached forecasts | the same folder, one `forecast-<lat>_<lon>.json` per place |
-| Web host | `App_Data/` next to the site content |
-
-Cache files are plain JSON and safe to delete; the app rebuilds them on the next successful
-request. Settings has a *Clear* button for the same purpose.
+Dates, weekday and month names and number formats come from the operating system's culture, so
+they read correctly without any configuration. The interface text itself is English: the
+strings live as literals in the Razor markup and are not routed through resource files, so
+there is nothing for a translation pass to plug into yet. Note that the ~115 language folders
+in the published output are WinUI's and MAUI Controls' own resources for their built-in XAML
+controls; this app draws its entire interface in a WebView, so they never come into play.
 
 ## Credits
 
