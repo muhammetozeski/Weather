@@ -32,8 +32,8 @@
     <ApplicationId>com.muhammetozeski.weather</ApplicationId>
 
     <!-- Versions -->
-    <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
-    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.1.0</ApplicationDisplayVersion>
+    <ApplicationVersion>2</ApplicationVersion>
 
     <!-- MauiIcon only feeds the MAUI/packaged assets. The unpackaged .exe takes its Win32
          icon from here, which is also what the tray icon is extracted from at runtime. -->
