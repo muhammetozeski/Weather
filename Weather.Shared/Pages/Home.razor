@@ -18,14 +18,15 @@
 
 @if (State.Result.IsOffline && Forecast is not null)
 {
+    var daysLeft = Formatting.OfflineDaysLeft(State.Result.Age, State.Settings.OfflineDays);
+
     <div class="banner offline fade-in">
         <span class="banner-emoji">@("\U0001F4E6")</span>
         <span>
             <strong>Offline — showing saved weather</strong>
             <span class="sub">
                 Last updated @State.Result.AgeText.
-                Good for @Formatting.OfflineDaysLeft(State.Result.Age, State.Settings.OfflineDays) more
-                @(Formatting.OfflineDaysLeft(State.Result.Age, State.Settings.OfflineDays) == 1 ? "day" : "days") without a connection.
+                Good for @daysLeft more @(daysLeft == 1 ? "day" : "days") without a connection.
             </span>
         </span>
     </div>
@@ -34,7 +35,13 @@
 @if (Forecast is { } forecast)
 {
     var current = forecast.Current;
-    var localNow = DateTimeOffset.UtcNow.ToOffset(forecast.UtcOffset);
+    var localNow = forecast.LocalNow;
+    var isDay = forecast.IsDayNow;
+    var days = forecast.UpcomingDays;
+    // The full run of hours is kept on disk so the strip still has something after days
+    // offline; only the next day of it is worth drawing.
+    var hours = forecast.UpcomingHours.Take(24).ToList();
+    var today = forecast.TodayEntry;
 
     <section class="card hero fade-in">
         <div class="place-row">
@@ -44,14 +51,14 @@
         <div class="local-time">@localNow.ToString("dddd, HH:mm")</div>
 
         <div class="scene-wrap">
-            <SkyScene Sky="current.Sky" IsDay="current.IsDay" Hero="true" Label="@current.Description" />
+            <SkyScene Sky="current.Sky" IsDay="isDay" Hero="true" Label="@current.Description" />
         </div>
 
         <div class="temp">
             @Formatting.Temp(current.Temperature)<span class="unit">@forecast.TemperatureUnit</span>
         </div>
         <div class="condition">@current.Description</div>
-        <div class="mood">@current.Mood</div>
+        <div class="mood">@SkyMap.Mood(current.WeatherCode, isDay)</div>
 
         <div class="chips">
             <div class="chip">
@@ -82,23 +89,40 @@
                 <span class="chip-emoji">@("☔")</span>
                 <span>
                     <span class="chip-label">Rain today</span>
-                    <div class="chip-value">@(Today?.PrecipitationChance ?? 0)%</div>
+                    <div class="chip-value">@(today is null ? "—" : $"{today.PrecipitationChance}%")</div>
                 </span>
             </div>
         </div>
     </section>
 
-    @if (forecast.Hours.Count > 0)
+    @if (forecast.OutlookExhausted)
+    {
+        <div class="banner error fade-in">
+            <span class="banner-emoji">@("\U0001F5D3️")</span>
+            <span>
+                <strong>The saved outlook has run out</strong>
+                <span class="sub">
+                    Every saved day is now in the past, so only the last reading above is left.
+                    Reconnect once and the week fills back in.
+                </span>
+            </span>
+        </div>
+    }
+
+    @if (hours.Count > 0)
     {
         <section class="card fade-in">
-            <div class="card-title"><span>@("⏰")</span> Next 24 hours</div>
+            <div class="card-title">
+                <span>@("⏰")</span>
+                @(hours.Count >= 24 ? "Next 24 hours" : $"Next {hours.Count} hour{(hours.Count == 1 ? "" : "s")}")
+            </div>
             <div class="hour-strip" id="hour-strip">
-                @foreach (var hour in forecast.Hours)
+                @foreach (var hour in hours)
                 {
-                    <div class="hour @(hour.Time.Hour == localNow.Hour && hour.Time.Date == localNow.Date ? "now" : "")">
-                        <div class="hour-label">
-                            @(hour.Time.Hour == localNow.Hour && hour.Time.Date == localNow.Date ? "Now" : Formatting.Hour(hour.Time))
-                        </div>
+                    var isNow = hour.Time.Hour == localNow.Hour && hour.Time.Date == localNow.Date;
+
+                    <div class="hour @(isNow ? "now" : "")">
+                        <div class="hour-label">@(isNow ? "Now" : Formatting.Hour(hour.Time))</div>
                         <div class="hour-icon">
                             <SkyScene Sky="hour.Sky" IsDay="hour.IsDay" />
                         </div>
@@ -110,31 +134,34 @@
         </section>
     }
 
-    @if (forecast.Days.Count > 0)
+    @if (days.Count > 0)
     {
-        var lo = forecast.Days.Min(d => d.Min);
-        var hi = forecast.Days.Max(d => d.Max);
+        var lo = days.Min(d => d.Min);
+        var hi = days.Max(d => d.Max);
         var span = Math.Max(1, hi - lo);
-        var today = DateOnly.FromDateTime(localNow.Date);
+        var localToday = DateOnly.FromDateTime(localNow.Date);
 
         <section class="card fade-in">
-            <div class="card-title"><span>@("\U0001F4C6")</span> Week ahead</div>
+            <div class="card-title">
+                <span>@("\U0001F4C6")</span>
+                @($"Next {days.Count} day{(days.Count == 1 ? "" : "s")}")
+            </div>
             <div class="day-list">
-                @foreach (var day in forecast.Days)
+                @foreach (var day in days)
                 {
                     var left = (day.Min - lo) / span * 100;
                     var width = Math.Max(6, (day.Max - day.Min) / span * 100);
 
                     <div class="day">
                         <div class="day-name">
-                            @Formatting.DayName(day.Date, today)
+                            @Formatting.DayName(day.Date, localToday)
                             <small>@Formatting.ShortDate(day.Date)</small>
                         </div>
                         <div class="day-icon" title="@day.Description">
                             <SkyScene Sky="day.Sky" IsDay="true" />
                         </div>
                         <div class="range">
-                            <div class="fill" style="left:@Formatting.Number(left, 1)%;width:@Formatting.Number(width, 1)%"></div>
+                            <div class="fill" style="left:@Formatting.Css(left)%;width:@Formatting.Css(width)%"></div>
                         </div>
                         <div class="day-temps">
                             @Formatting.Temp(day.Max)°<span class="min">@Formatting.Temp(day.Min)°</span>
@@ -145,7 +172,7 @@
         </section>
     }
 
-    @if (Today is { } todayDetail)
+    @if (today is { } todayDetail)
     {
         <section class="card fade-in">
             <div class="card-title"><span>@("\U0001F31E")</span> Today in detail</div>
@@ -215,20 +242,6 @@ else if (State.IsLoading)
 
     private Forecast? Forecast => State.Forecast;
 
-    private DayForecast? Today
-    {
-        get
-        {
-            if (Forecast is null || Forecast.Days.Count == 0)
-            {
-                return null;
-            }
-
-            var localToday = DateOnly.FromDateTime(DateTimeOffset.UtcNow.ToOffset(Forecast.UtcOffset).Date);
-            return Forecast.Days.FirstOrDefault(d => d.Date == localToday) ?? Forecast.Days[0];
-        }
-    }
-
     protected override async Task OnInitializedAsync()
     {
         State.Changed += OnStateChanged;
@@ -262,9 +275,9 @@ else if (State.IsLoading)
 
     private string SkyClass()
     {
-        var current = Forecast?.Current;
-        var sky = current?.Sky ?? Sky.FewClouds;
-        var isDay = current?.IsDay ?? true;
+        var forecast = Forecast;
+        var sky = forecast?.Current.Sky ?? Sky.FewClouds;
+        var isDay = forecast?.IsDayNow ?? true;
         var name = sky.ToString().ToLowerInvariant();
 
         return $"sky-{name}-{(isDay ? "day" : "night")}{(isDay ? "" : " night")}";
