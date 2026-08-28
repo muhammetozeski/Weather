@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Weather</title>
+    <base href="/" />
+    <meta name="description" content="A small forecast app." />
+    <meta name="theme-color" content="#bfe3ff" />
+    <link rel="stylesheet" href="_content/Weather.Shared/app.css" />
+    <link rel="icon" type="image/png" href="_content/Weather.Shared/favicon.png" />
+    <style>
+        /* Shown until the runtime has downloaded and the router takes the div over. It
+           borrows the shared palette so the first paint is already the app's colours. */
+        .boot {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            font-family: var(--font-stack);
+            color: var(--ink-soft);
+        }
+
+        .boot-mark {
+            font-size: 3rem;
+            animation: boot-drift 2.4s ease-in-out infinite;
+        }
+
+        @keyframes boot-drift {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-10px); }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .boot-mark { animation: none; }
+        }
+    </style>
+</head>
+
+<body>
+    <div id="app">
+        <div class="boot">
+            <div class="boot-mark">🌤️</div>
+            <div>Loading…</div>
+        </div>
+    </div>
+
+    <script src="_content/Weather.Shared/app.js"></script>
+    <script src="weather-storage.js"></script>
+    <script src="_framework/blazor.webassembly.js"></script>
+</body>
+
+</html>

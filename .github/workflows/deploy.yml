@@ -1,0 +1,50 @@
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+    # Only the web host and what it is built from; a desktop-only change does not need
+    # to spend a deployment.
+    paths:
+      - 'Weather.Wasm/**'
+      - 'Weather.Shared/**'
+      - '.github/workflows/deploy.yml'
+  workflow_dispatch:
+
+env:
+  # The subdomain the site is served from: <PROJECT_NAME>.pages.dev
+  PROJECT_NAME: weather
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish the WebAssembly host
+        run: dotnet publish Weather.Wasm/Weather.Wasm.csproj -c Release -o publish
+
+      # First run only. Fails harmlessly once the project exists, which is why the step is
+      # allowed to fail rather than being something anyone has to remember to remove.
+      - name: Create the Pages project if it is not there yet
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages project create ${{ env.PROJECT_NAME }} --production-branch=main
+
+      - name: Deploy
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy publish/wwwroot --project-name=${{ env.PROJECT_NAME }} --branch=main

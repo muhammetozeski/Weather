@@ -1,0 +1,4 @@
+# Client-side routing: /places and /settings are routes the app owns, not files on the
+# server, so anything that is not a real asset is served index.html and let the router
+# decide. Status 200 rather than a redirect keeps the address bar as the user typed it.
+/*    /index.html   200
