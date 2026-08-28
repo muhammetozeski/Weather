@@ -19,6 +19,10 @@
          renders unstyled. Nothing is gained by compressing files read off the local disk. -->
     <CompressionEnabled>false</CompressionEnabled>
 
+    <!-- The app draws its entire interface in a WebView, so the localized resources for the
+         built-in XAML controls are never read. Keeping only English drops 115 folders. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
     <MauiXamlInflator>SourceGen</MauiXamlInflator>
 
     <!-- Display name -->
@@ -74,5 +78,31 @@
   <ItemGroup>
     <ProjectReference Include="..\Weather.Shared\Weather.Shared.csproj" />
   </ItemGroup>
+
+  <!--
+    The Windows App SDK copies its .mui resource files for every language it supports, which
+    is 115 folders and about 4 MB of files this app can never read: those resources localize
+    built-in XAML controls, and the only XAML here is a window hosting a WebView. English is
+    kept as the fallback; the rest go.
+    Set TrimResourceLanguages=false to keep them.
+  -->
+  <Target Name="TrimUnusedResourceLanguages" AfterTargets="Publish" Condition="'$(TrimResourceLanguages)' != 'false'">
+    <PropertyGroup>
+      <_PublishRootFull>$([System.IO.Path]::GetFullPath('$(PublishDir)'))</_PublishRootFull>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- The leading *\ requires a culture subfolder, so nothing sitting at the publish
+           root can ever be matched and its directory handed to RemoveDir. -->
+      <_UnusedLanguageFile Include="$(PublishDir)*\**\*.mui;$(PublishDir)*\**\*.resources.dll"
+                           Exclude="$(PublishDir)en\**;$(PublishDir)en-us\**;$(PublishDir)en-US\**" />
+      <_UnusedLanguageDir Include="@(_UnusedLanguageFile->'%(RootDir)%(Directory)'->Distinct())" />
+      <_UnusedLanguageDir Remove="$(_PublishRootFull)" />
+      <_UnusedLanguageDir Remove="$(_PublishRootFull)\" />
+    </ItemGroup>
+    <Delete Files="@(_UnusedLanguageFile)" ContinueOnError="true" />
+    <RemoveDir Directories="@(_UnusedLanguageDir)" ContinueOnError="true" />
+    <Message Importance="high"
+             Text="Trimmed @(_UnusedLanguageFile->Count()) resource files from @(_UnusedLanguageDir->Count()) language folders." />
+  </Target>
 
 </Project>
